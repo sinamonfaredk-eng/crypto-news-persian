@@ -300,7 +300,7 @@ def create_persian_news(news):
         }],
         "generationConfig": {
             "temperature": 0.2,
-            "maxOutputTokens": 1800
+            "maxOutputTokens": 3000
         }
     }
 
