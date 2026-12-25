@@ -325,7 +325,7 @@ def publish_to_telegram(text):
     "text": text,
     "parse_mode": "HTML",
     "disable_web_page_preview": True
-}
+},
         timeout=30
     )
 
