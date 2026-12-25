@@ -2,6 +2,7 @@
 import os
 import re
 import json
+import html
 import time
 import hashlib
 import logging
