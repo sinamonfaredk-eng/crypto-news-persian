@@ -424,7 +424,7 @@ def main():
                 news["title"]
             )
 
-            time.sleep(2)
+            time.sleep(180)
 
         except Exception:
             logging.exception(
