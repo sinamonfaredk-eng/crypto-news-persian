@@ -40,6 +40,7 @@ jobs:
           GEMINI_MODEL: gemini-3.8-flash
         run: python news_bot.py
 
+     
       - name: Save published news history
         run: |
           git config user.name "github-actions[bot]"
@@ -47,5 +48,7 @@ jobs:
           git add state.json
           if ! git diff --cached --quiet; then
             git commit -m "Update published news history"
-            git push
+            git pull --rebase origin main
+            git push origin HEAD:main
           fi
+
