@@ -234,11 +234,9 @@ def is_breaking(title, description):
 # ---------------- GEMINI TRANSLATION ----------------
 
 
+
 def create_persian_news(news):
-    url = (
-        "https://generativelanguage.googleapis.com/"
-        f"v1beta/models/{GEMINI_MODEL}:generateContent"
-    )
+    url = "https://api.groq.com/openai/v1/chat/completions"
 
     prompt = f"""
 تو سردبیر ارشد یک رسانه حرفه‌ای اخبار ارز دیجیتال هستی.
@@ -260,7 +258,7 @@ def create_persian_news(news):
 8. بین واقعیت و برداشت تحلیلی تفاوت قائل شو.
 9. از اغراق، شایعه و توصیه قطعی خرید و فروش خودداری کن.
 10. هیچ جمله‌ای را صرفاً برای طولانی کردن خبر اضافه نکن.
-11. متن باید با یک جمله کامل تمام شود..
+11. متن باید با یک جمله کامل تمام شود.
 
 ساختار اجباری خروجی:
 
@@ -293,30 +291,30 @@ def create_persian_news(news):
 از Markdown مانند ** و ## استفاده نکن.
 """
 
-    payload = {
-        "contents": [{
-            "parts": [{
-                "text": prompt
-            }]
-        }],
-        "generationConfig": {
-            "temperature": 0.2,
-            "maxOutputTokens": 3000
-        }
-    }
-
     response = requests.post(
         url,
-        params={"key": GEMINI_API_KEY},
-        json=payload,
+        headers={
+            "Authorization": f"Bearer {os.getenv('GROQ_API_KEY')}",
+            "Content-Type": "application/json"
+        },
+        json={
+            "model": "openai/gpt-oss-120b",
+            "messages": [
+                {
+                    "role": "user",
+                    "content": prompt
+                }
+            ],
+            "temperature": 0.2,
+            "max_completion_tokens": 3000
+        },
         timeout=90
     )
 
     response.raise_for_status()
-
     data = response.json()
 
-    return data["candidates"][0]["content"]["parts"][0]["text"].strip()
+    return data["choices"][0]["message"]["content"].strip()
 
 
 
