@@ -272,6 +272,7 @@ def create_persian_news(news):
 
 فقط متن نهایی فارسی را تولید کن.
 از Markdown مانند ** و ## استفاده نکن.
+"""
 
 
     response = requests.post(
