@@ -320,11 +320,12 @@ def publish_to_telegram(text):
 
     response = requests.post(
         url,
-        json={
-            "chat_id": TELEGRAM_CHAT_ID,
-            "text": text,
-            "disable_web_page_preview": True
-        },
+ json={
+    "chat_id": TELEGRAM_CHAT_ID,
+    "text": text,
+    "parse_mode": "HTML",
+    "disable_web_page_preview": True
+}
         timeout=30
     )
 
@@ -403,18 +404,19 @@ def main():
                 )
 
             # Add source and original article link
-            final_text = (
-                persian_text
-                + "\n\n"
-                + "━━━━━━━━━━━━━━\n"
-                + f"🗞 منبع: {news['source']}\n"
-                + f"🔗 لینک خبر: {news['link']}\n"
-                + "#اخبار_ارز_دیجیتال"
-            )
+            
+final_text = (
+    html.escape(persian_text)
+    + "\n\n"
+    + "━━━━━━━━━━━━━━\n"
+    + f"🗞 منبع: {html.escape(news['source'])}\n"
+    + f'<a href="{html.escape(news["link"], quote=True)}">'
+    + "🔗 مشاهده خبر اصلی</a>\n"
+    + "#اخبار_ارز_دیجیتال"
+)
+
 
             # Telegram message limit
-            final_text = final_text[:4000]
-
             publish_to_telegram(final_text)
 
             seen.add(news_id)
