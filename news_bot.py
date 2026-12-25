@@ -405,15 +405,16 @@ def main():
 
             # Add source and original article link
             
-final_text = (
-    html.escape(persian_text)
-    + "\n\n"
-    + "━━━━━━━━━━━━━━\n"
-    + f"🗞 منبع: {html.escape(news['source'])}\n"
-    + f'<a href="{html.escape(news["link"], quote=True)}">'
-    + "🔗 مشاهده خبر اصلی</a>\n"
-    + "#اخبار_ارز_دیجیتال"
-)
+            # Add source and original article link
+            final_text = (
+                html.escape(persian_text)
+                + "\n\n"
+                + "━━━━━━━━━━━━━━\n"
+                + f"🗞 منبع: {html.escape(news['source'])}\n"
+                + f'<a href="{html.escape(news["link"], quote=True)}">'
+                + "🔗 مشاهده خبر اصلی</a>\n"
+                + "#اخبار_ارز_دیجیتال"
+            )
 
 
             # Telegram message limit
