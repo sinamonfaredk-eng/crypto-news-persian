@@ -384,6 +384,13 @@ def main():
 
         if news_id in seen:
             duplicate_count += 1
+            logging.info(
+                "DUPLICATE SKIPPED | Source: %s | Published: %s | Title: %s | Link: %s",
+                news["source"],
+                news.get("published", "unknown"),
+                news["title"],
+                news["link"]
+            )
             continue
 
         new_count += 1
