@@ -1,4 +1,3 @@
-
 import os
 import re
 import json
@@ -14,15 +13,14 @@ from email.utils import parsedate_to_datetime
 
 # ---------------- CONFIG ----------------
 
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+GROQ_API_KEY = os.getenv("GROQ_API_KEY")
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
 TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID")
-
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
 
 STATE_FILE = "state.json"
 MAX_POSTS_PER_RUN = 8
 MAX_AGE_HOURS = 24
+POST_DELAY_SECONDS = 180
 
 SOURCES = {
     "CoinDesk": "https://www.coindesk.com/arc/outboundfeeds/rss/",
@@ -41,18 +39,20 @@ logging.basicConfig(
     format="%(asctime)s - %(levelname)s - %(message)s"
 )
 
+
 # ---------------- CHECK SETTINGS ----------------
 
 def check_settings():
     required = [
-        GEMINI_API_KEY,
+        GROQ_API_KEY,
         TELEGRAM_BOT_TOKEN,
         TELEGRAM_CHAT_ID
     ]
 
     if not all(required):
         raise RuntimeError(
-            "One or more required GitHub Secrets are missing."
+            "One or more required GitHub Secrets are missing: "
+            "GROQ_API_KEY, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID."
         )
 
 
@@ -176,7 +176,7 @@ def read_feed(source_name, feed_url):
             if not link.startswith(("https://", "http://")):
                 continue
 
-            # Ignore old news
+            # Ignore old news when a publication date is available.
             if published_at:
                 age = datetime.now(timezone.utc) - published_at
 
@@ -188,7 +188,8 @@ def read_feed(source_name, feed_url):
                 "title": title,
                 "description": description[:2500],
                 "link": link,
-                "published": published or ""
+                "published": published or "",
+                "published_at": published_at
             })
 
     except Exception:
@@ -231,9 +232,7 @@ def is_breaking(title, description):
     )
 
 
-# ---------------- GEMINI TRANSLATION ----------------
-
-
+# ---------------- GROQ NEWS WRITER ----------------
 
 def create_persian_news(news):
     url = "https://api.groq.com/openai/v1/chat/completions"
@@ -274,11 +273,10 @@ def create_persian_news(news):
 از Markdown مانند ** و ## استفاده نکن.
 """
 
-
     response = requests.post(
         url,
         headers={
-            "Authorization": f"Bearer {os.getenv('GROQ_API_KEY')}",
+            "Authorization": f"Bearer {GROQ_API_KEY}",
             "Content-Type": "application/json"
         },
         json={
@@ -298,8 +296,12 @@ def create_persian_news(news):
     response.raise_for_status()
     data = response.json()
 
-    return data["choices"][0]["message"]["content"].strip()
+    content = data["choices"][0]["message"]["content"].strip()
 
+    if not content:
+        raise RuntimeError("Groq returned an empty news summary.")
+
+    return content
 
 
 # ---------------- TELEGRAM PUBLISHER ----------------
@@ -312,12 +314,12 @@ def publish_to_telegram(text):
 
     response = requests.post(
         url,
- json={
-    "chat_id": TELEGRAM_CHAT_ID,
-    "text": text,
-    "parse_mode": "HTML",
-    "disable_web_page_preview": True
-},
+        json={
+            "chat_id": TELEGRAM_CHAT_ID,
+            "text": text,
+            "parse_mode": "HTML",
+            "disable_web_page_preview": True
+        },
         timeout=30
     )
 
@@ -342,6 +344,7 @@ def main():
     all_news = []
 
     logging.info("Starting crypto news collection...")
+    logging.info("Previously saved news IDs: %s", len(seen))
 
     for source_name, feed_url in SOURCES.items():
         items = read_feed(source_name, feed_url)
@@ -354,13 +357,20 @@ def main():
 
         all_news.extend(items)
 
-    # Sort newest first when publication dates are available
+    # Sort by actual publication date when available.
     all_news.sort(
-        key=lambda item: item["published"],
+        key=lambda item: (
+            item["published_at"] or datetime.min.replace(tzinfo=timezone.utc)
+        ),
         reverse=True
     )
 
+    logging.info("Total news after RSS/date filtering: %s", len(all_news))
+
     posted_count = 0
+    duplicate_count = 0
+    new_count = 0
+    failed_count = 0
 
     for news in all_news:
 
@@ -373,20 +383,27 @@ def main():
         )
 
         if news_id in seen:
+            duplicate_count += 1
             continue
+
+        new_count += 1
 
         try:
             logging.info(
-                "Processing: %s",
+                "Processing new news: %s",
                 news["title"]
             )
 
             persian_text = create_persian_news(news)
 
             if not persian_text:
+                logging.warning(
+                    "Groq returned empty text; skipping: %s",
+                    news["title"]
+                )
+                failed_count += 1
                 continue
 
-            # Add special label to breaking news
             if is_breaking(
                 news["title"],
                 news["description"]
@@ -395,9 +412,6 @@ def main():
                     "🚨 خبر فوری / مهم\n\n" + persian_text
                 )
 
-            # Add source and original article link
-            
-            # Add source and original article link
             final_text = (
                 html.escape(persian_text)
                 + "\n\n"
@@ -405,16 +419,13 @@ def main():
                 + f"🗞 منبع: {html.escape(news['source'])}\n"
                 + f'<a href="{html.escape(news["link"], quote=True)}">'
                 + "🔗 مشاهده خبر اصلی</a>\n"
-                + "#اخبار_ارز_دیجیتال"
+                + "#اخبار_ارز_ديجيتال"
             )
 
-
-            # Telegram message limit
             publish_to_telegram(final_text)
 
             seen.add(news_id)
             state["seen"] = list(seen)
-
             save_state(state)
 
             posted_count += 1
@@ -424,19 +435,26 @@ def main():
                 news["title"]
             )
 
-            time.sleep(180)
+            # Wait only between successful posts, not after the last post.
+            if posted_count < MAX_POSTS_PER_RUN:
+                time.sleep(POST_DELAY_SECONDS)
 
         except Exception:
+            failed_count += 1
             logging.exception(
                 "Failed to process: %s",
                 news["title"]
             )
 
+    state["seen"] = list(seen)
     save_state(state)
 
     logging.info(
-        "Finished. Published %s news items.",
-        posted_count
+        "Finished. Published: %s | Duplicates: %s | New: %s | Failed: %s",
+        posted_count,
+        duplicate_count,
+        new_count,
+        failed_count
     )
 
 
